@@ -9,9 +9,8 @@ output: html_document
 knitr::opts_chunk$set(echo = TRUE)
 ```
 
-Apuntes de **Lectura 7 · Transformaciones y pruebas con rangos**, capítulo 10 de José Luis Jara y Jacqueline Köhler C. Las páginas indicadas corresponden a la numeración impresa en el PDF.
 
-Ejecuta los bloques en orden. Los comentarios agregados comienzan con `# Guía:`.
+Ejecutar los bloques en orden. Los comentarios agregados comienzan con `# Guía:`.
 
 ## Script 10.1: una transformación lineal no cambia el resultado de la prueba t.
 
