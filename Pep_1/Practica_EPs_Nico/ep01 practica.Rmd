@@ -1,0 +1,79 @@
+---
+title: "ep01 practica"
+author: "Nicolás Valdés"
+date: "2026-11-19"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+# Librerías
+```{r}
+library(tidyverse)
+library(ggpubr)
+```
+
+
+# Carga de datos
+```{r}
+datos <- read_csv("EP01-Datos-Casen2024-RM.csv", 
+                  na = c("", "NA"), 
+                  col_types = cols(
+                    folio = col_character(),
+                    provincia = col_factor(),
+                    comuna = col_factor(),
+                    area = col_factor(),
+                    edad = col_double(),
+                    sexo = col_factor(),
+                    ecivil = col_factor(),
+                    nivel_educ = col_factor(),
+                    h_trab_sem = col_double(),
+                    tipo_trab = col_factor(),
+                    ing_aut_hogar = col_double(),
+                    num_pers_hogar = col_double()
+                  ))
+
+glimpse(datos)
+```
+
+
+
+# Pregunta
+"¿Cuál es la situación conyugal más frecuente entre las jefaturas de hogar de la RM?"
+
+La variable a utilizar para responder esta pregunta es ecivil. Sólo esa, ya que es la que da cuenta de la situación conyugal y todas las filas del csv son de la RM. ecivil es una variable categórica nominal con 8 categorías, de Casado(a) a Soltero(a).
+
+La medida estadística que se usará es la frecuencia, ya que esta nos dirá cuál es la categoría que más se repite en el conjunto de datos. Para visualizar, comparar y analizar los datos, se usará la frecuencia relativa de las categorías.
+
+El gráfico que se usará para mostrar los datos es un gráfico de barras, ya que la variable analizada es categórica.
+
+Se espera que el gráfico muestre que la situación conyugal más frecuente es 1. Casado(a) ya que en Chile, vivir en familia con marimonio es algo bastante común. Se puede esperar también que otro grupo con alta frecuencia sea 8. Soltero(a) ya que es otra opción bastante común en Chile.
+
+Comprobemos eso con los datos:
+```{r}
+tabla_frecs <- datos |>
+  count(ecivil, name = "frecuencia") |>
+  mutate(proporcion = round(frecuencia / sum(frecuencia) * 100, 1)) |>
+  arrange(desc(frecuencia))
+
+tabla_frecs
+```
+
+
+Podemos ver que efectivamente la categoría con mayor frecuencia es Casado, con 4683 ocaciones y la segunda mayor frecuencia es Soltero, con 3322 ocaciones. Ahora hacemos un gráfico de barras de los datos
+```{r}
+g_ecivil <- ggbarplot(tabla_frecs, x = "ecivil", y = "proporcion",
+                      color = "peru", fill = "peru",
+                      xlab = "Situación conyugal", ylab = "Proporción con respecto al total (%)", 
+                      title = "Situación coinyugal de las jefaturas de hogar en la RM", 
+                      orientation = "horiz")
+#                     label = TRUE, lab.pos = "out")
+g_ecivil
+```
+
+
+Podemos apreciar a través del gráfico que efectivamente la situación conyugal más frecuente entre las jefaturas de hogar de la RM es la 1. Casado(a), con un 33.1%, seguido de 8. Soltero(a) con un 23.5%. Valores como 3. Conviviente civil (con acuerdo de unión civil) y 4. Anulado(a) muestran proporciones bastante bajas en comparación a las otras. 
+
+Por lo tanto podemos responder a la pregunta diciendo que, en base al conjunto de datos entregados, la situación conyugal más frecuente entre las jefaturas de hogar de la RM es Casado(a). Esto no nos permite sacar conclusiones sobre el resto de la población Chilena ni sobre jefes de hogar que no estén considerados en el conjunto de datos entregado para esta actividad. Tampoco se pueden sacar conclusiones sobre la población adulta casada, esta respuesta es sólo en base a los datos de las jefaturas de hogar de la RM.

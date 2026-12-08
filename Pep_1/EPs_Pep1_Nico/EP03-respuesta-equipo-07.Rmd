@@ -27,7 +27,7 @@ El jefe de calidad rechazará que el calibre medio es 28 mm si la media de la mu
   
 Partiremos graficando la distribución muestral
 
-```{r, echo=FALSE}
+```{r}
 # Definimos los datos a usar para graficar
 n <- 100
 media_verdadera <- 28.55
@@ -54,7 +54,7 @@ print(g1)
 
 Una vez graficada la distribución muestral, agregamos las regiones críticas
 
-```{r, echo=FALSE}
+```{r}
 # Marcamos las regiones críticas bajo la hipótesis nula
 z_critico_inferior <- 27.62
 z_critico_superior <- 28.38
@@ -72,7 +72,7 @@ print(g2)
 
 Luego agregamos la distribución real y mostramos el tamaño del efecto
 
-```{r, echo=FALSE}
+```{r}
 # Agregar la verdadera distribución muestral de las medias
 dist_v <- stat_function(fun = dnorm, geom = "area",
                          args = list(mean = media_verdadera, sd = SE),
@@ -110,7 +110,7 @@ print(g4)
 
 Finalmente, mostramos alpha y beta en el gráfico
 
-```{r, echo=FALSE}
+```{r}
 # Traspasar las regiones críticas a la verdadera distribución muestral de las medias
 g5 <- g + dist_0 + dist_v
 g5 <- g5 + annotate("segment",
@@ -214,7 +214,7 @@ H0: \(\mu\) = 28 mm. El calibre medio poblacional de las cerezas es igual a 28 m
 HA: \(\mu\) != 28 mm. El calibre medio poblacional de las cerezas es distinto de 28 mm.
 
 
-```{r, echo = FALSE}
+```{r}
 
 #Secuencia de el verdadero calibre medio, de 27 a 29 mm
 medias_v <- seq(27, 29, length.out = 200)
@@ -276,7 +276,7 @@ Recordemos que el poder se define como "La probabilidad de rechazar la hipotesis
 
 Si el verdadero calibre medio fuera 28,55 mm, ¿cuántas cerezas habría que medir para tener un poder de 0,7 con α = 0,05?
 
-```{r, echo=FALSE}
+```{r}
 
 media_nula <- 28
 media_verdadera <- 28.55
@@ -319,7 +319,7 @@ H1: pt != pr. La proporción poblacional de cerezas de calibre exportable es dis
 
 (pt = proporción huerto tecnificado, pr = proporción huerto tradicional)
 
-```{r, echo=FALSE}
+```{r}
 
 
 n_cada_huerto <- 41
@@ -341,7 +341,7 @@ cat("Poder alcanzable con n = 41 por cada muestra: ", poder_alcanzable, "\n")
 
 Podemos ver que el poder alcanzable con 41 cerezas por cada muestra no nos permite tener por lo menos un 0,8 de poder, ya que solo se puede obtener un 0.2269526 de poder, por lo tanto, debemos calcular lo que nos falta para lograr 0,8.
 
-```{r, echo=FALSE}
+```{r}
 
 poder_min <- 0.8
 

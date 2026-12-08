@@ -1,0 +1,347 @@
+---
+title: "practica ep02"
+author: "Nicolás Valdés"
+date: "2026-11-28"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+# Librerías 
+```{r}
+library(tidyverse)
+library(ggpubr)
+```
+
+# Carga de datos
+```{r}
+datos <- read.csv2("EP02-Datos.csv")
+
+glimpse(datos)
+```
+
+
+# Pregunta 1
+"¿Es el tiempo medio de los atletas de la zona Centro-Sur tras los seis meses de entrenamiento distinto
+de 12,30 segundos?"
+
+Variable que la responde: Posterior
+
+Grupos: Atletas de la zona Centro-Sur
+
+Parámetro: Media ($\mu$), es decir, el tiempo medio de la población
+
+Valor de referencia: 12,30 segundos
+
+H0: $\mu = 12,30$. El tiempo medio de lo que se demoran los atletas de la zona Centro-Sur en recorrer 100 metros planos tras los seis meses de entrenamiento es de 12,30 segundos
+
+Ha: $\mu \neq 12,30$. El tiempo medio de lo que se demoran los atletas de la zona Centro-Sur en recorrer 100 metros planos tras los seis meses de entrenamiento es diferente de 12,30 segundos
+
+Prueba: Prueba t de student para una muestra
+
+Justificación de la prueba: El parámetro analizado es la media (puede ser prueba Z o t), y se usa t de student porque desconocemos la desviación estándar de la población. Este caso involucra una sola muestra, ya que se pregunta por datos que se extraen de una sola muestra, además de que se infiere sobre la media de una sola población.
+
+## Condiciones 
+
+1- Las observaciones dentro de la muestra son independientes entre sí.
+
+2- Las observaciones provienen de una distribución cercana a la normal.
+
+Las observaciones de la muestra son independientes ya que los atletas de la zona Centro-Sur sometidos al entrenamiento (menos de 100) son mucho menos que el 10% de atletas escolares totales. Además las marcas de un atleta no influyen en las marcas de otro atleta.
+
+Para demostrar que la distribución de la muestra es cercan a a la normal, podemos hacer un gráfico Q-Q para una inspección visual y luego una prueba de Shapiro-Wilk
+```{r}
+atletas_centro_sur <- datos %>%
+  filter(Zona == "Centro-Sur")
+
+normalidad_q1 <- ggqqplot(
+  data = atletas_centro_sur,
+  x = "Posterior",
+  title = "Gráfico Q-Q: tiempos posteriores de Centro-Sur",
+  xlab = "Cuantiles teóricos",
+  ylab = "Marca[s]",
+  color = "steelblue",
+  alpha = 0.7
+)
+normalidad_q1
+```
+
+El gráfico muestra que los puntos siguen la recta y ninguno se sale de la banda. Se complementa con Shapiro-Wilk
+
+```{r}
+normalidad_sw1 <- shapiro.test(atletas_centro_sur$Posterior)
+normalidad_sw1
+```
+
+La prueba da un valor p de 0.6665, por lo tanto, no hay evidencia para descartar que la muestra provenga de una población con distribución normal.
+
+Como se cumplen las condiciones, se procede a hacer la prueba
+
+
+
+```{r}
+valor_nulo_1 <- 12.3
+alpha <- 0.05
+
+prueba1 <- t.test(
+  x = atletas_centro_sur$Posterior,
+  mu = valor_nulo_1,
+  alternative = "two.sided",
+  conf.level = 1 - alpha
+)
+prueba1
+```
+
+Con el valor p = 0.3248 y $alpha$ = 0.05, no tenemos evidencia suficiente para rechazar H0, es decir, no tenemos evidencia suficiente para decir que la media de tiempo posterior al entrenamiento (de los atletas de la zona Centro-Sur) es distinta de 12,30 segundos.
+
+
+# Pregunta 2
+"¿Sugieren los datos que, en promedio, los atletas de la zona Centro-Norte mejoran su marca en más de
+0,25 segundos tras el entrenamiento?"
+
+Variable que la responde: $d = Previo - Posterior$
+
+Grupos: Atletas de la zona Cebtro-Norte
+
+Parámetro:  Media poblacional de las mejoras ($\mu_d$)
+
+Valor de referencia: 0,25 segundos
+
+H0: $\mu_d = 0,25$. La media de las diferencias de las marcas de tiempo previa y posterior al entrenamiento es de 0,25 segundos .
+
+Ha: $\mu_d > 0,25$. La media de las diferencias de las marcas de tiempo previa y posterior al entrenamiento es mayor que 0,25 segundos .
+
+Prueba: t de Student para dos muestras pareadas
+
+Justificación de la prueba: Debemos inferir sobre la media de la diferencia entre la marca de tiempo previa y posterior de un grupo de atletas, desconocemos la desviación estándar. La inferencia es respecto de una población, pero tomando dos muestras de datos, el tiempo previo y el posterior. Son pareadas ya que las muestras no son independientes (el tiempo previo de un atleta influye directamente en su tiempo posterior, el atleta rápido tiende a seguir siendo rápido después del entrenamiento).
+
+
+## Condiciones 
+
+1- Las observaciones deben ser pareadas
+
+2- Cada par debe ser independiente de los otros pares
+
+3- La distribución de las diferencias debe ser normal
+
+Las observaciones sí son pareadas porque corresponden a las mediciones antes y después del entrenamiento de cada atleta, ya que cada fila es un atleta. Cada par de mediciones de un atleta es independiente de las mediciones de otro atleta, ya que la muestra de atletas de esta zona es mucho menor al 10% de la población de la cuál viene dicha muestra.
+
+Para estudiar la normalidad haremos un gráfico y una prueba
+```{r}
+# Obtenemos el vector de las diferencias
+atletas_centro_norte <- filter(datos, Zona == "Centro-Norte")
+cn_prev <- atletas_centro_norte$Previo
+cn_post <- atletas_centro_norte$Posterior
+
+d <- cn_prev - cn_post
+
+g_qq2 <- ggqqplot(
+  data = d,
+  title = "Gráfico Q-Q: mejora de tiempos de Centro-Norte",
+  xlab = "Cuantiles teóricos",
+  ylab = "Mejora[s]",
+  color = "steelblue",
+  alpha = 0.7
+)
+g_qq2
+```
+
+El gráfico muestra que la mayoría de los puntos siguen la recta, sólo hay un punto que se escapa un poco de la banda. Continuamos con la prueba de normalidad
+
+```{r}
+shapiro.test(d)
+```
+
+La prueba da un valor p de 0.1165, por lo tanto no hay evidencia suficiente para descartar normalidad en las mejoras de los atletas de la zona. Con esto podemos decir que se cumplen las condiciones y podemos hacer la prueba t
+
+```{r}
+valor_nulo2 <- 0.25
+alpha2 <- 0.05
+
+# Forma 1, diferencia de vectores  EL ORDEN DE x E y SI IMPORTA, PQ ESTA FUNC HACE x - y
+prueba2_f1 <- t.test(x = cn_prev,
+                     y = cn_post,
+                     paired = TRUE,
+                     mu= valor_nulo2,
+                     alternative = "greater",
+                     conf.level = 1 - alpha
+                     )
+prueba2_f1
+
+
+# Forma 2, usando el vector de diferencias
+prueba2_f2 <- t.test(x = d,
+                     mu= valor_nulo2,
+                     alternative = "greater",
+                     conf.level = 1 - alpha
+                     )
+prueba2_f2 
+
+```
+
+Ambas formas de hacer la prueba dan un valor de p de 0.003183 y $alpha$ = 0.05, por lo tanto tenemos evidencia suficiente para rechazar la H0, es decir, rechazamos que la media de las diferencias de las marcas de tiempo previa y posterior al entrenamiento (de los atletas de la zona Centro-Norte) sea de 0,25 segundos. Los datos suguieren que las diferencias (mejoras) son mayores a 0,25 segundos.
+
+# Pregunta 3
+"¿Es posible afirmar que, tras los seis meses de entrenamiento, el tiempo medio de los atletas de la zona
+Centro-Sur es mayor que el de los de la zona Sur en más de 0,30 segundos?"
+
+Variable que la responde: Posterior
+
+Grupos: Atletas de la zona Centro-Sur y Sur
+
+Parámetro: Diferencia de medias de tiempo posterior entre Centro-Sur y Sur ($\mu_C - \mu_S$)
+
+Valor de referencia: 0,30 segundos
+
+H0: $\mu_C - \mu_S = 0,30$. La diferencia de las medias de tiempo posterior al entrenamiento del Centro-Sur y el Sur es de 0,30 segundos.
+
+Ha: $\mu_C - \mu_S > 0,30$. La diferencia de las medias de tiempo posterior al entrenamiento del Centro-Sur y el Sur es de más de 0,30 segundos.
+
+Prueba: t de Student para dos muestras independientes.
+
+Justificación de la prueba: Se está infiriendo sobre la media de las diferencias del tiempo posterior al entrenamiento entre dos zonas distintas, zonas que son independientes entre sí, por lo tanto se infiere sobre dos poblaciones distintas independientes.
+
+Debemos decidir si usar la corrección de Welch o no, para eso podemos inspeccionar visualmente si las varianzas son iguales con un boxplot
+```{r}
+dos_zonas <- filter(datos, Zona == "Centro-Sur" | Zona == "Sur") 
+dos_zonas |> 
+  group_by(Zona) |>
+  summarise(desv = sd(Posterior))
+
+boxplot_zonas <- ggboxplot(dos_zonas, x = "Zona", y = "Posterior",
+                         color = "steelblue", fill = "steelblue",
+                         alpha = 0.3, add = "jitter",
+                         xlab = "Zona", ylab = "Posterior [s]")
+boxplot_zonas
+
+
+
+
+```
+
+Se aprecia que la caja de Centro-Sur es más alta que la de Sur, además la desviación estándar de Centro-Sur es 0.682, mientras que la de Sur es 0.414, entonces no tenemos razones para suponer igualdad de varianzas, así que usaremos la corrección de Welch.
+
+## Condiciones 
+
+1- Cada muestra cumple las condiciones para usar la distribución t (independencia entre observaciones y distribución cercana a la normal)
+
+2- Las muestras son independientes entre sí.
+
+En cada una de las muestras corresponde a menos del 10% de los ateltas escolares y las marcas de un atleta no afectan la marca de otro. Para analizar normalidad haremos un gráfico y una prueba en cada muestra
+```{r}
+
+atletas_sur <- filter(datos, Zona == "Sur")
+
+g_qq3_sur <- ggqqplot(
+  data = atletas_sur$Posterior,
+  title = "Gráfico Q-Q: tiempos de Sur",
+  xlab = "Cuantiles teóricos",
+  ylab = "Marca[s]",
+  color = "steelblue",
+  alpha = 0.7
+)
+g_qq3_sur
+
+
+g_qq3_csur <- ggqqplot(
+  data = atletas_centro_sur$Posterior,
+  title = "Gráfico Q-Q: tiempos de Centro-Sur",
+  xlab = "Cuantiles teóricos",
+  ylab = "Marca[s]",
+  color = "steelblue",
+  alpha = 0.7
+)
+g_qq3_csur
+
+```
+
+Vemos que en ambos gráficos los puntos se acercan a la recta y no se salen de la banda. Seguimos con la prueba de normalidad
+
+```{r}
+shapiro.test(atletas_sur$Posterior)
+shapiro.test(atletas_centro_sur$Posterior)
+```
+
+En ninguna (Sur p = 0.4437 y Centro-Sur p = 0.6665) de las pruebas hay evidencia suficiente para descartar normalidad. Las muestras son independientes entre sí porque los atletas de cada zona son distintos y no influyen en las marcas del otro. Se cumplen las condiciones, entonces se hace la prueba t
+```{r}
+valornulo3 <- 0.3
+alpha3 <- 0.05
+
+prueba3 <- t.test(x= atletas_centro_sur$Posterior,
+                  y = atletas_sur$Posterior, 
+                  mu = valornulo3,
+                  paired = FALSE, 
+                  alternative = "greater",
+                  conf.level = 1 - alpha3,
+                  var.equal = FALSE) # welch
+prueba3
+```
+
+La prueba da un valor p de 0.4482 con $alpha$ = 0.05, por lo tanto no hay evidencia suficiente para rechazar H0, es decir, los datos no suguieren que la diferencia de las medias de tiempo posterior al entrenamiento del Centro-Sur y el Sur es mayor que 0,30 segundos.
+
+# Pregunta 4
+"¿Es mayor la proporción de atletas de la zona Centro-Sur que mejoraron su marca en al menos 0,35
+segundos que la de los atletas de la zona Centro-Norte?"
+
+Variable que la responde: Variable dicotómica (éxito = mejoró en al menos 0,35 segundos, fracaso = mejoró en menos de 0,35 segundos) que no viene en los datos.
+
+Grupos: Atletas de la zona Centro-Sur y Centro-Norte
+
+Parámetro: Diferencia de proporciones de atletas que mejoraron en al menos 0,35 segundos entre Centro-Sur y Centro-Norte ($p_S - p_N$)
+
+Valor de referencia: 0, porque se está preguntando si una proporción es mayor que la otra, y no establece un número para decir qué tan mayor debe ser una proporción con respecto a la otra. 0,35 segundos es el umbral solamente.
+
+H0: $p_S - p_N = 0$. La proporción de atletas que mejoraron su marca en al menos 0,35 segundos es igual en Centro-Sur y Centro-Norte.
+
+Ha: $p_S - p_N > 0$. La proporción de atletas que mejoraron su marca en al menos 0,35 segundos es mayor en Centro-Sur en comparación a Centro-Norte.
+
+Prueba: prueba para la diferencia de dos proporciones
+
+Justificación de la prueba: Se pregunta por proporciones, específicamente por la diferencia entre dos proporciones (cada una de una población distinta). Además la variable es dicotómica.
+
+## Condiciones 
+
+1- Las observaciones dentro de cada muestra con independientes y las dos muestras son independientes entre sí
+
+2- Se cumple la ley de éxitos y fracasos (al menos 10 éxitos y 10 fracasos)
+
+Cada atleta dentro de cada muestra es independiente del resto y tambien entre muestras
+
+Para probar lo de los éxitos y fracasos, hacemos el cálculo
+```{r}
+umbral <- 0.35
+alpha4 <- 0.05
+
+cantidad_atletas_csur <- nrow(atletas_centro_sur)
+cantidad_atletas_csur
+exitos_csur <- sum(atletas_centro_sur$Previo - atletas_centro_sur$Posterior >= umbral)
+exitos_csur
+fracasos_csur <- cantidad_atletas_csur - exitos_csur
+fracasos_csur
+
+cantidad_atletas_cnorte <- nrow(atletas_centro_norte)
+cantidad_atletas_cnorte
+exitos_cnorte <- sum(atletas_centro_norte$Previo - atletas_centro_norte$Posterior >= umbral)
+exitos_cnorte
+fracasos_cnorte <- cantidad_atletas_cnorte - exitos_cnorte
+fracasos_cnorte
+
+n <- c(cantidad_atletas_csur, cantidad_atletas_cnorte)
+exitos <- c(exitos_csur, exitos_cnorte)
+
+
+
+```
+
+Vemos que las cantidades de éxitos y fracasos son ambas iguales o mayores que 10, por lo tanto se cumplen las condiciones. Ahora hacemos la prueba de proporciones
+
+```{r}
+prueba4 <- prop.test(x = exitos, n = n, alternative = "greater",
+                    conf.level = 1 - alpha4, 
+                    correct = TRUE) # (por omision viene true. siempre debe ser asi en prop.test)
+prueba4
+```
+
+La prueba da un valor p de 0.006726 con $alpha$ = 0.05, por lo tanto hay evidencia suficiente para rechazar H0, es decir, los datos suguieren que la proporción de atletas que mejoraron su marca en al menos 0,35 segundos es mayor en Centro-Sur en comparación a Centro-Norte.
