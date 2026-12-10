@@ -41,7 +41,7 @@ Condiciones:
 
 4. Homocedasticidad: Varianza Iguales, Se verifica aplicando la prueba de Levene ($p > 0,05$).
 
-```{r, message=FALSE, echo=FALSE}
+```{r, message=FALSE, echo=TRUE}
 library(dplyr)
 library(ggpubr)
 library(rstatix)
@@ -135,7 +135,7 @@ Condiciones:
 
 4. Homocedasticidad:  Varianza Iguales. Se verifica aplicando la prueba de Levene ($p > 0,05$).
 
-```{r, message=FALSE, echo=FALSE}
+```{r, message=FALSE, echo=TRUE}
 library(dplyr)
 library(ggpubr)
 library(rstatix)

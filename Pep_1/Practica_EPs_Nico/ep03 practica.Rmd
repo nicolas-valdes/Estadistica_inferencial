@@ -10,3 +10,68 @@ knitr::opts_chunk$set(echo = TRUE)
 ```
 
 
+# p1
+
+1- El jefe de calidad rechazará que el calibre medio es 28 mm si la media de la muestra es menor que 27,62 mm o mayor que 28,38 mm. Supongan que el verdadero calibre medio es 28,55 mm. Hagan un gráfico con las dos distribuciones muestrales, la hipotética y la verdadera, y marquen y calculen α y β. ¿Qué significa, para la exportadora, cometer un error de tipo II en este caso?
+
+
+```{r}
+library(ggpattern)
+library(ggpubr)
+
+# Definir los valores fijados en el enunciado
+n <- 100
+alfa <- 0.05
+media_nula <- 28
+sigma <- 2
+
+# Calcular el error estándar
+SE <- sigma / sqrt(n)
+
+# Graficar la distribución muestral de las medias si la hipótesis nula fuera verdadera
+
+# Primero, el gráfico base
+g_x_limites <- media_nula + c(-5, 5) * SE
+g <- ggplot() + xlim(g_x_limites) + ylim(c(0, 3))
+g <- g + labs(title = "Distribución muestral de las medias")
+g <- g + labs(x = "Calibre medio de cereza [mm]", y = "Densidad")
+g <- g + theme_pubr()
+
+# Agregamos la hipótesis nula
+dist_0 <- stat_function(fun = dnorm, geom = "area",
+                        args = list(mean = media_nula, sd = SE),
+                        colour = "steelblue4", fill = "steelblue4", alpha = 0.2)
+g1 <- g + dist_0
+g1 <- g1 + geom_vline(xintercept = media_nula, colour = "steelblue4")
+g1
+
+# Calcular y colorear las regiones críticas de la hipótesis nula
+z_critico_inferior <- 27.62
+z_critico_superior <- 28.38
+
+g2 <- g1 + stat_function(fun = dnorm, geom = "area",
+                         args = list(mean = media_nula, sd = SE),
+                         xlim = c(g_x_limites[1], z_critico_inferior),
+                         fill = "steelblue4", alpha = 0.4)
+g2 <- g2 + stat_function(fun = dnorm, geom = "area",
+                         args = list(mean = media_nula, sd = SE),
+                         xlim = c(z_critico_superior, g_x_limites[2]),
+                         fill = "steelblue4", alpha = 0.4)
+
+# Mostrar el gráfico
+print(g2)
+```
+
+
+
+# p2
+
+2- Hagan el gráfico del poder de esta prueba suponiendo que el verdadero calibre medio puede ir de 27 a 29 mm. ¿Cuánto vale el poder cuando el calibre medio es exactamente 28 mm? ¿Por qué?
+
+# p3
+
+3- Si el verdadero calibre medio fuera 28,55 mm, ¿cuántas cerezas habría que medir para tener un poder de 0,7 con α = 0,05?
+
+# p4
+
+4- El jefe de calidad cree que alrededor del 91 % de las cerezas del huerto tecnificado son de calibre exportable, contra el 82 % del tradicional. Supongan que las cerezas de la pregunta 3 se reparten en partes iguales entre los dos huertos. ¿Alcanza esa muestra para detectar la diferencia que el jefe de calidad cree que hay entre los huertos, con el mismo nivel de significación (0,05) y un poder de al menos 0,8? Si no alcanza, ¿cuántas cerezas de cada huerto harían falta?

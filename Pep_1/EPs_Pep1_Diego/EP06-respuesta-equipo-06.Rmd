@@ -7,7 +7,7 @@ output: html_document
 
 
 
-```{r setup, include=FALSE}
+```{r setup, include=TRUE}
 if (!requireNamespace("car", quietly = TRUE)) install.packages("car")
 library(car)
 library(dplyr)

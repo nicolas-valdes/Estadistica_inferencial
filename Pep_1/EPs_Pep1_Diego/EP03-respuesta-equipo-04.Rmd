@@ -9,6 +9,9 @@ output:
 ---
 ```{r setup, include=FALSE}
 knitr::opts_chunk$set(echo = TRUE, warning = FALSE, message = FALSE)
+```
+
+```{r carga-paquetes}
 library(ggpubr)
 library(pwr)
 library(ggplot2)

@@ -5,6 +5,9 @@ date: "2026-10-04"
 ---
 ```{r setup, include=FALSE}
 knitr::opts_chunk$set(echo = TRUE, warning = FALSE, message = FALSE)
+```
+
+```{r carga-paquetes-y-datos}
 library(dplyr)
 library(ggpubr)
 
