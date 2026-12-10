@@ -1,0 +1,457 @@
+---
+title: "EP05 · Pauta alternativa de ANOVA de una vía"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE, fig.width = 9, fig.height = 5.5)
+```
+
+Ejecuta la preparación y luego los bloques de cada pregunta en orden.
+Ambas preguntas usan el CSV adjunto y un nivel de significación de 0,05.
+
+```{r preparacion, message=FALSE}
+library(DescTools)
+library(dplyr)
+library(ggpubr)
+library(rstatix)
+library(tibble)
+library(tidyr)
+
+# Leer el CSV adjunto desde la carpeta de este documento.
+datos <- read.csv2("../Estadistica_inferencial/Pep_1/EPs_Pep1_Nico/EP05 Datos.csv")
+alfa <- 0.05
+```
+
+## Discusión metodológica
+
+Para la comparación de la pregunta 1, Dunnett sería adecuado si se quisiera contrastar 2020 **por separado**
+con cada uno de los otros inviernos. Holm o Bonferroni sobre esas cuatro pruebas
+también controlarían el error familiar para esa lista. Pero ninguno de
+esos resultados respondería por sí solo si 2020 difiere **del promedio
+de las cuatro medias**. Aun si solo se planificara una prueba para ese
+promedio y se prefiriera una inferencia más estrecha, la prueba tendría
+que usar el contraste con esos cinco coeficientes. Tukey es apropiado
+para todos los pares de medias, y puede ser más potente que Scheffé
+para ese objetivo. Aquí el promedio de cuatro inviernos no es una de
+las medias del ANOVA, así que Tukey tampoco prueba la comparación
+solicitada. Mantengo Scheffé para el contraste de la pregunta 1 y
+Holm para la revisión de todos los pares.
+
+En la pregunta 2 sí hay una referencia y dos comparaciones
+individuales. Mantengo Holm sobre esos dos contrastes pareados para
+controlar la probabilidad de al menos un falso positivo en esa familia.
+La t pareada usa el día como unidad y compara mediciones del mismo
+día. Bonferroni se usa para los intervalos simultáneos.
+
+## Pregunta 1
+"En la estación Las Condes, ¿la concentración diaria promedio de MP2,5 fue la misma en los inviernos de 2018, 2019, 2020, 2022 y 2023? En particular, interesa saber si el invierno de 2020, el de las cuarentenas por la pandemia, se diferenció del promedio de los demás inviernos. Si filtraron bien los datos, deberían obtener: 2018, n = 22 y media 25,91; 2019, n = 21 y media 24,05; 2020, n = 23 y media 18,35; 2022, n = 23 y media 28,91; 2023, n = 25 y media 23,96 [µg/m³N]."
+
+### Diseño e hipótesis
+
+Se compara la media de MP2,5 diario entre cinco grupos de días de Las
+Condes. Cada invierno aporta días distintos, seleccionados al azar
+dentro de ese invierno. Corresponde un **ANOVA de una vía para
+muestras independientes**. Para la comparación de interés se fija
+desde el comienzo un **contraste de Scheffé**. Se compara la media de
+2020 con el promedio simple de las medias de los otros cuatro
+inviernos, dando el mismo peso a cada invierno aunque los tamaños
+muestrales difieran.
+
+Sea $\mu_g$ la concentración diaria promedio de MP2,5 en Las Condes
+para el invierno $g$.
+
+- **$H_0$.** La concentración diaria promedio es la misma en los cinco
+  inviernos. $\mu_{2018} = \mu_{2019} = \mu_{2020} = \mu_{2022} = \mu_{2023}$.
+- **$H_A$.** Hay al menos dos inviernos cuya concentración diaria
+  promedio difiere. $\mu_g \ne \mu_h$ para algún par de inviernos $g,h$.
+
+El contraste de interés es
+$L = \mu_{2020} - (\mu_{2018} + \mu_{2019} + \mu_{2022} + \mu_{2023})/4$.
+Scheffé contrasta $L=0$ frente a $L \ne 0$.
+
+### Datos y condiciones del ANOVA
+
+```{r datos-independientes}
+# Conservar los inviernos indicados y una fila por día de Las Condes.
+inviernos <- c(2018, 2019, 2020, 2022, 2023)
+datos_largos_ind <- datos |>
+  filter(estacion == "Las Condes", invierno %in% inviernos) |>
+  mutate(invierno = factor(invierno, levels = inviernos),
+         fecha = as.Date(fecha)) |>
+  arrange(invierno, fecha)
+```
+
+La concentración es cuantitativa y se mide en una escala de intervalos
+iguales (µg/m³N). La unidad de observación es el día. En Las Condes hay
+una sola medición por fecha, y el muestreo al azar con separación de 4
+a 7 días respalda la independencia dentro de cada invierno. Los
+inviernos reúnen fechas distintas y no hay días emparejados entre
+grupos.
+
+```{r qq-inviernos}
+# Evaluar la normalidad con un gráfico Q-Q por invierno.
+g1_ind <- ggqqplot(datos_largos_ind, x = "mp25", color = "invierno",
+                   palette = c("steelblue", "steelblue1", "steelblue4",
+                               "cadetblue3", "cadetblue4"),
+                   title = "Las Condes · Gráficos Q-Q por invierno",
+                   xlab = "Cuantil teórico normal",
+                   ylab = "Concentración observada (µg/m³N)")
+g1_ind <- g1_ind + facet_wrap(~ invierno) + rremove("legend")
+print(g1_ind)
+
+normalidad_ind <- datos_largos_ind |> group_by(invierno) |> shapiro_test(mp25)
+print(normalidad_ind)
+
+cat("Menor valor p de Shapiro-Wilk entre los inviernos:",
+    signif(min(normalidad_ind$p), 3), "\n")
+```
+
+```{r resumen-y-dispersion-inviernos}
+# Calcular el tamaño, la media y la varianza de cada invierno y sus totales.
+resumen_ind <- datos_largos_ind |> group_by(invierno) |>
+  summarise(n = n(), Media = mean(mp25), Varianza = var(mp25))
+total_ind <- datos_largos_ind |>
+  summarise(invierno = "Total", n = n(), Media = mean(mp25), Varianza = var(mp25))
+resumen_ind <- bind_rows(resumen_ind, total_ind) |>
+  mutate(across(c(Media, Varianza), ~ num(., digits = 2)))
+print(resumen_ind)
+
+# Revisar la separación entre fechas consecutivas de cada invierno.
+separacion_ind <- datos_largos_ind |> group_by(invierno) |>
+  summarise(Minimo = min(as.numeric(diff(fecha))),
+            Maximo = max(as.numeric(diff(fecha))))
+cat("Separación entre fechas consecutivas, en días\n")
+print(separacion_ind)
+
+g_cajas_ind <- ggboxplot(datos_largos_ind, x = "invierno", y = "mp25",
+                         color = "steelblue",
+                         title = "Las Condes · Distribución del MP2,5 diario por invierno",
+                         xlab = "Invierno", ylab = "Concentración diaria (µg/m³N)")
+print(g_cajas_ind)
+
+levene_ind <- datos_largos_ind |> levene_test(mp25 ~ invierno)
+cat("Prueba de Levene\n")
+print(levene_ind)
+```
+
+Los tamaños y las medias coinciden con los del enunciado. Los Q-Q
+permiten una aproximación normal razonable por invierno, con una
+desviación en la cola superior de 2023. Shapiro-Wilk no aporta evidencia
+de una desviación clara en ninguno de los grupos
+(el menor valor p es 0.209). Las cajas y
+las varianzas muestran dispersiones comparables, y Levene no aporta
+evidencia de varianzas distintas (valor p = 0.616).
+Con esos diagnósticos y tamaños parecidos, se aplica el ANOVA habitual.
+Si las dispersiones mostraran una discrepancia importante, correspondería
+revisar la conclusión global con el ANOVA de Welch.
+
+### ANOVA y contraste de Scheffé
+
+```{r anova-independiente}
+# Obtener la tabla ANOVA con aov().
+aov_ind <- datos_largos_ind |> aov(mp25 ~ invierno, data = _)
+tabla_ind <- summary(aov_ind)[[1]]
+cat("Tabla ANOVA\n")
+cat("-----------\n")
+print(tabla_ind)
+```
+
+El valor p del ANOVA es 0.03532.
+Como es menor que 0,05, se rechaza la hipótesis global y corresponde
+examinar el contraste. Los coeficientes suman cero. En el orden de
+los inviernos del modelo, se asigna 1 a 2020 y −1/4 a cada uno de los
+otros inviernos.
+
+```{r contraste-scheffe}
+# Una columna por contraste, en el orden de los niveles del modelo.
+contrastes <- matrix(c(-1/4, -1/4, 1, -1/4, -1/4), nrow = 5,
+                      dimnames = list(levels(datos_largos_ind$invierno), NULL))
+print(contrastes)
+
+cat("Prueba de Scheffé\n")
+cat("-----------------\n")
+scheffe_ind <- ScheffeTest(aov_ind, which = "invierno", contrasts = contrastes,
+                           conf.level = 1 - alfa)
+print(scheffe_ind)
+contraste_ind <- scheffe_ind[["invierno"]]
+
+cat("Magnitud de la diferencia estimada (µg/m³N):",
+    round(abs(contraste_ind[1, "diff"]), 2), "\n")
+```
+
+### Todos los pares con Holm
+
+La revisión adicional usa pruebas t para cada par de inviernos y
+ajusta los 10 valores
+p juntos con Holm. Los intervalos simultáneos se calculan con
+Bonferroni.
+
+```{r pares-invierno-holm}
+m_ind <- choose(nlevels(datos_largos_ind[["invierno"]]), 2)
+pares_ind <- datos_largos_ind |>
+  pairwise_t_test(mp25 ~ invierno, pool.sd = FALSE, var.equal = TRUE,
+                  p.adjust.method = "holm", detailed = TRUE,
+                  conf.level = 1 - alfa / m_ind) |>
+  dplyr::select(group1, group2, estimate, statistic, df, conf.low, conf.high,
+                p, p.Holm = p.adj)
+cat("Pruebas t por pares de inviernos\n")
+cat("-------------------------------\n")
+print(pares_ind |>
+        mutate(across(c(estimate, statistic, conf.low, conf.high, p, p.Holm),
+                      ~ num(., digits = 3))),
+      width = Inf)
+
+pares_ind_sig <- pares_ind |> filter(p.Holm < alfa)
+
+cat("Magnitud de la diferencia de los pares significativos (µg/m³N):",
+    round(abs(pares_ind_sig$estimate), 2), "\n")
+```
+
+Holm encuentra una diferencia entre 2020 y 2022. La media de 2020
+es 10.57 µg/m³N menor que la de 2022
+(valor p ajustado = 0.0268). El contraste de
+Scheffé controla el error para todos los contrastes posibles y compara
+2020 con el promedio de cuatro inviernos, que incluye inviernos con
+medias inferiores a la de 2022. Por eso, la detección de ese par
+es compatible con que el contraste de interés no resulte significativo.
+
+### Conclusión
+
+Con $\alpha=0{,}05$, hay evidencia de que la concentración diaria media
+de MP2,5 de Las Condes difiere entre al menos dos de los cinco inviernos
+($F(4, 109) =
+2.682$,
+valor p = 0.03532).
+La media de 2020 se estima
+7.36 µg/m³N por debajo del
+promedio de los otros inviernos. El intervalo simultáneo de Scheffé
+para 2020 menos ese promedio va de
+-15.61 a
+0.89 µg/m³N
+(valor p = 0.1069). El intervalo
+incluye cero y la evidencia es insuficiente para concluir que 2020
+difiere del promedio de los otros cuatro inviernos.
+
+## Pregunta 2
+"En el invierno de 2022, ¿la concentración diaria promedio de MP2,5 fue la misma en las estaciones Parque O'Higgins, Pudahuel y Quilicura? En particular, interesa comparar cada una de las otras estaciones con la de Parque O'Higgins. Si filtraron bien los datos, deberían obtener: Parque O'Higgins, n = 23 y media 43,74; Pudahuel, n = 23 y media 44,17; Quilicura, n = 23 y media 45,00 [µg/m³N]."
+
+### Diseño e hipótesis
+
+La unidad de observación es el día. Cada fecha del invierno de 2022
+tiene una medición en cada una de las tres estaciones, de modo que
+las concentraciones de una fecha forman un bloque. Un episodio de
+contaminación puede afectar simultáneamente a las tres estaciones.
+Corresponde un **ANOVA de una vía para muestras correlacionadas**.
+Para responder la comparación específica, se fijan desde el comienzo
+dos pruebas t pareadas, una para Pudahuel y otra para Quilicura frente
+a Parque O'Higgins, con Holm sobre esos dos valores p.
+
+Sea $\mu_{d,ij}$ la media de las diferencias diarias de MP2,5
+(estación $i$ menos estación $j$ en el mismo día) del invierno de 2022,
+donde $i,j$ representan dos de las tres estaciones.
+
+- **$H_0$.** En promedio, las estaciones miden la misma concentración
+  diaria en las comparaciones del mismo día. $\mu_{d,ij}=0$ para cada
+  par $i,j$.
+- **$H_A$.** Al menos un par difiere en promedio al comparar las
+  mediciones de los mismos días. $\mu_{d,ij}\ne 0$ para algún par $i,j$.
+
+### Datos y condiciones del ANOVA
+
+```{r datos-correlacionados}
+# Comprobar que cada estación aporta una medición por fecha.
+estaciones <- c("Parque O'Higgins", "Pudahuel", "Quilicura")
+datos_estaciones <- datos |>
+  filter(invierno == 2022, estacion %in% estaciones) |>
+  mutate(fecha = as.Date(fecha), estacion = factor(estacion, levels = estaciones)) |>
+  arrange(fecha, estacion)
+registros_por_fecha <- with(datos_estaciones, table(fecha, estacion))
+stopifnot(all(registros_por_fecha == 1), !anyNA(datos_estaciones$mp25))
+cat("Fechas con una medición en cada estación =", nrow(registros_por_fecha), "\n")
+cat("Separación mínima y máxima entre fechas, en días\n")
+print(range(as.numeric(diff(sort(unique(datos_estaciones$fecha))))))
+
+# Preparar una fila por fecha para calcular las diferencias del mismo día.
+datos_anchos_cor <- datos_estaciones |>
+  dplyr::select(fecha, estacion, mp25) |>
+  pivot_wider(names_from = estacion, values_from = mp25)
+
+# Llevar al formato largo y conservar la fecha que identifica el bloque.
+datos_largos_cor <- datos_anchos_cor |>
+  pivot_longer(all_of(estaciones), names_to = "estacion", values_to = "mp25") |>
+  mutate(fecha = factor(fecha), estacion = factor(estacion, levels = estaciones)) |>
+  arrange(fecha, estacion)
+```
+
+La concentración está en una escala cuantitativa de intervalos iguales
+(µg/m³N). El CSV confirma 23 bloques completos.
+La selección al azar de fechas separadas entre 4 y 7 días respalda
+la independencia **entre días**. Dentro del día, el análisis conserva
+la relación entre las tres mediciones.
+
+```{r qq-diferencias-estaciones}
+# Evaluar la normalidad de las diferencias entre cada par de estaciones.
+diferencias <- datos_anchos_cor |>
+  mutate("P. O'Higgins - Pudahuel" = `Parque O'Higgins` - Pudahuel,
+         "P. O'Higgins - Quilicura" = `Parque O'Higgins` - Quilicura,
+         "Pudahuel - Quilicura" = Pudahuel - Quilicura) |>
+  pivot_longer(c("P. O'Higgins - Pudahuel", "P. O'Higgins - Quilicura",
+                 "Pudahuel - Quilicura"), names_to = "Par", values_to = "Diferencia")
+g1_cor <- ggqqplot(diferencias, x = "Diferencia", color = "Par",
+                   palette = c("steelblue", "steelblue1", "steelblue4"),
+                   title = "Invierno de 2022 · Gráficos Q-Q de las diferencias diarias",
+                   xlab = "Cuantil teórico normal",
+                   ylab = "Diferencia observada (µg/m³N)")
+g1_cor <- g1_cor + facet_wrap(~ Par) + rremove("legend")
+print(g1_cor)
+
+normalidad_cor <- diferencias |> group_by(Par) |> shapiro_test(Diferencia)
+print(normalidad_cor)
+
+cat("Menor valor p de Shapiro-Wilk entre las diferencias:",
+    signif(min(normalidad_cor$p), 3), "\n")
+```
+
+```{r resumen-estaciones-y-diferencias}
+# Calcular el tamaño, la media y la varianza por estación y sus totales.
+resumen_cor <- datos_largos_cor |> group_by(estacion) |>
+  summarise(n = n(), Media = mean(mp25), Varianza = var(mp25))
+total_cor <- datos_largos_cor |>
+  summarise(estacion = "Total", n = n(), Media = mean(mp25), Varianza = var(mp25))
+resumen_cor <- bind_rows(resumen_cor, total_cor) |>
+  mutate(across(c(Media, Varianza), ~ num(., digits = 2)))
+print(resumen_cor)
+
+# Comparar las varianzas de las diferencias para revisar la esfericidad.
+varianzas <- diferencias |> group_by(Par) |>
+  summarise(Varianza = num(var(Diferencia), digits = 2))
+cat("Varianza de cada diferencia\n")
+print(varianzas)
+```
+
+Los tamaños y las medias reproducen los del enunciado. Los Q-Q de las
+diferencias son razonablemente lineales, con un punto alto que se
+aparta de la recta en Parque O'Higgins menos Quilicura. En ninguno de
+los tres pares Shapiro-Wilk indica una desviación clara de la normalidad (el menor
+valor p es 0.13). Las varianzas de las
+diferencias muestran dispersiones distintas, por lo que se revisan la
+prueba de Mauchly y la estimación de $\epsilon$ que entrega el ANOVA.
+
+### ANOVA de medidas repetidas y esfericidad
+
+```{r anova-correlacionado}
+# Considerar la fecha como bloque y la estación como factor dentro del bloque.
+anova_cor <- datos_largos_cor |> anova_test(dv = mp25, wid = fecha,
+                                            within = estacion, detailed = TRUE)
+mauchly_cor <- anova_cor[["Mauchly's Test for Sphericity"]]
+esfericidad_cor <- anova_cor[["Sphericity Corrections"]]
+
+print(mauchly_cor)
+print(esfericidad_cor)
+
+# Si Mauchly rechaza, usar GG bajo 0,60 y Huynh-Feldt en los demás casos.
+correccion <- "none"
+if (mauchly_cor[["p"]][1] < alfa) {
+  correccion <- ifelse(esfericidad_cor[["GGe"]][1] < 0.60, "GG", "HF")
+}
+tabla_cor <- get_anova_table(anova_cor, correction = correccion) |>
+  filter(Effect == "estacion")
+cat("Tabla ANOVA para el efecto de estación\n")
+print(tabla_cor)
+```
+
+Mauchly rechaza la esfericidad ($W =
+0.454$, valor p =
+0.00025). Con
+$\widehat{\epsilon}_{\mathrm{GG}} =
+0.647 \ge 0{,}60$, corresponde la
+corrección de **Huynh–Feldt**, que ajusta los grados de libertad y el
+valor p. El valor p corregido es 0.662, mayor que 0,05.
+Por tanto, el ANOVA no rechaza $H_0$ y el post hoc no corresponde como
+seguimiento inferencial. Se ejecuta a continuación como ejercicio.
+
+### Comparaciones con Parque O'Higgins y todos los pares con Holm
+
+El orden de las fechas es el mismo en las tres estaciones. En las
+salidas, la diferencia estimada es la media de `group1` menos
+`group2`. Con la referencia se ajustan **dos** valores p con Holm.
+Luego se ajustan los **tres** valores p de todos los pares. Los
+intervalos se calculan con Bonferroni según el tamaño de cada familia.
+
+```{r pares-con-parque-ohiggins}
+m_ref <- nlevels(datos_largos_cor[["estacion"]]) - 1
+pares_ref <- datos_largos_cor |>
+  pairwise_t_test(mp25 ~ estacion, ref.group = estaciones[1], paired = TRUE,
+                  p.adjust.method = "holm", detailed = TRUE,
+                  conf.level = 1 - alfa / m_ref) |>
+  dplyr::select(group1, group2, estimate, statistic, df, conf.low, conf.high,
+                p, p.Holm = p.adj)
+print(pares_ref |>
+        mutate(across(c(estimate, statistic, conf.low, conf.high, p, p.Holm),
+                      ~ num(., digits = 3))),
+      width = Inf)
+
+cat("Nivel individual de los intervalos de Bonferroni (%):",
+    100 * (1 - alfa / m_ref), "\n")
+```
+
+```{r todos-los-pares-estaciones}
+m_cor <- choose(nlevels(datos_largos_cor[["estacion"]]), 2)
+pares_cor <- datos_largos_cor |>
+  pairwise_t_test(mp25 ~ estacion, paired = TRUE,
+                  p.adjust.method = "holm", detailed = TRUE,
+                  conf.level = 1 - alfa / m_cor) |>
+  dplyr::select(group1, group2, estimate, statistic, df, conf.low, conf.high,
+                p, p.Holm = p.adj)
+print(pares_cor |>
+        mutate(across(c(estimate, statistic, conf.low, conf.high, p, p.Holm),
+                      ~ num(., digits = 3))),
+      width = Inf)
+```
+
+Al incorporar el par Pudahuel–Quilicura, los valores p sin ajustar de
+los pares con la referencia permanecen iguales. Con tres comparaciones,
+Holm eleva sus valores ajustados de 0.8096673 a
+1 para Pudahuel y de 0.3824939 a
+0.5737409 para Quilicura. Ambas familias llevan a la
+misma decisión al 5 %, y el par adicional tampoco aporta evidencia
+de una diferencia.
+
+```{r grafico-estaciones}
+# Unir las tres mediciones de cada fecha y marcar la media por estación.
+g2_cor <- ggplot(datos_largos_cor, aes(x = estacion, y = mp25)) +
+  geom_line(aes(group = fecha), colour = "grey65", alpha = 0.6) +
+  geom_point(colour = "grey55", alpha = 0.6) +
+  stat_summary(fun = mean, geom = "point", color = "steelblue4", size = 3.5) +
+  labs(title = "Invierno de 2022 · MP2,5 diario en las tres estaciones",
+       subtitle = "Cada línea une las mediciones de un día. En azul, la media por estación.",
+       x = "Estación", y = "Concentración diaria (µg/m³N)") +
+  theme_pubr()
+print(g2_cor)
+```
+
+### Conclusión
+
+Con $\alpha=0{,}05$, no hay evidencia suficiente de diferencias medias
+en MP2,5 diario entre Parque O'Higgins, Pudahuel y Quilicura en el
+invierno de 2022. Con Huynh–Feldt,
+$F(1.34, 29.49) = 0.289$ y el
+valor p corregido es 0.662. En el ejercicio de comparaciones
+pareadas, se estima lo siguiente, siempre en µg/m³N:
+
+- **Parque O'Higgins menos Pudahuel.** Diferencia media =
+  -0.43. Intervalo de Bonferroni
+  individual al 97.5 %,
+  de -4.73 a 3.86.
+  Valor p ajustado de Holm = 0.8096673.
+- **Parque O'Higgins menos Quilicura.** Diferencia media =
+  -1.26. Intervalo de Bonferroni
+  individual al 97.5 %,
+  de -3.51 a 0.99.
+  Valor p ajustado de Holm = 0.3824939.
+
+Las estimaciones ubican a Parque O'Higgins por debajo de las otras
+dos estaciones en la muestra. Los intervalos contienen cero y
+ninguna comparación aporta evidencia suficiente para concluir que
+la concentración media difiera de la referencia.

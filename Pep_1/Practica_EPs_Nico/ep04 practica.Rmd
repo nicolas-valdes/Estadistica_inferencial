@@ -1,0 +1,469 @@
+---
+title: "EP04 · Pauta alternativa de inferencia no paramétrica con frecuencias"
+output:
+  html_document:
+    md_extensions: "-smart"
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+Ejecuta primero la preparación y después los bloques de cada pregunta
+en el orden en que aparecen. Los contrastes usan el nivel de significación
+de 0,05.
+
+```{r preparacion}
+alfa <- 0.05
+minima_frec_esperada <- 5
+```
+
+# Pregunta 1
+"Una organización de conservación de la fauna silvestre estudia manadas de tres tipos de animales herbívoros en reservas naturales africanas. Se seleccionaron aleatoriamente 30 animales distintos de cada una de las reservas Etosha y Mahago, y se registró su especie. Se registraron 4 elefantes, 4 antílopes y 22 cebras en la primera, y 14 elefantes, 8 antílopes y 8 cebras en la segunda
+¿Existe evidencia de que la proporción de especies es la misma en ambas reservas?"
+
+## La prueba y sus condiciones
+
+Se compara la distribución de una variable categórica con tres niveles
+(especie de herbívoro) entre dos poblaciones (los animales de Etosha
+y de Mahago). Se tomó una muestra por separado en cada reserva. Para
+comparar las distribuciones entre esas dos muestras corresponde una
+prueba $\chi^2$ de homogeneidad.
+
+```{r tabla-y-esperadas-reservas}
+# Crear la tabla de contingencia
+etosha <- c(4, 4, 22)
+mahago <- c(14, 8, 8)
+tabla_reservas <- as.table(rbind(etosha, mahago))
+dimnames(tabla_reservas) <- list(reserva = c("Etosha", "Mahago"),
+                                especie = c("Elefantes", "Antílopes", "Cebras"))
+
+# Obtener las frecuencias esperadas bajo homogeneidad
+sumas_filas <- apply(tabla_reservas, 1, sum)
+sumas_columnas <- apply(tabla_reservas, 2, sum)
+suma_total <- sum(tabla_reservas)
+esperadas_reservas <- outer(sumas_filas, sumas_columnas, "*") / suma_total
+
+cat("Tabla de contingencia\n")
+cat("---------------------\n")
+print(tabla_reservas)
+
+cat("\nFrecuencias esperadas\n")
+cat("---------------------\n")
+print(round(esperadas_reservas, 1))
+cat("Frecuencias esperadas bajo", minima_frec_esperada, "=",
+    sum(esperadas_reservas < minima_frec_esperada), "\n")
+
+cat("Tamaño de cada población requerido para que su muestra sea menor al 10 %\n")
+print(sumas_filas / 0.10)
+```
+
+Las seis frecuencias esperadas son de al menos
+5. Se seleccionaron animales distintos, se
+registró una sola especie por animal y las selecciones se hicieron por
+separado en las dos reservas. Eso respalda el supuesto de independencia.
+Si el muestreo fue sin reposición, la regla del 10 % se cumple cuando
+cada reserva tiene **más de 300
+animales** en la población estudiada. El enunciado no da esos tamaños
+poblacionales, así que esta comprobación queda condicionada a que se
+supere ese umbral en ambas reservas.
+
+## Hipótesis y prueba en R
+
+- **$H_0$.** La distribución de elefantes, antílopes y cebras es la misma
+  en las reservas Etosha y Mahago.
+- **$H_A$.** La proporción de al menos una de las tres especies difiere
+  entre las reservas Etosha y Mahago.
+
+```{r homogeneidad-reservas}
+# Realizar la prueba chi-cuadrado de homogeneidad
+prueba_reservas <- chisq.test(tabla_reservas)
+
+cat("Resultado de la prueba chi-cuadrado de homogeneidad\n")
+cat("---------------------------------------------------\n")
+print(prueba_reservas)
+```
+
+## Procedimiento post hoc y conclusión
+
+La prueba ómnibus rechaza $H_0$. Para saber en qué especies difieren las
+reservas, se compara cada especie contra el conjunto de las otras dos.
+Las comparaciones usan $\chi^2$ sin corrección de continuidad cuando
+todas las esperadas alcanzan 5. Si alguna queda por debajo de 5,
+corresponde la prueba exacta de Fisher para esa comparación. Se ajustan
+juntos los tres valores p con el método de Holm.
+
+```{r post-hoc-reservas}
+if (prueba_reservas[["p.value"]] < alfa)
+{
+  especies <- colnames(tabla_reservas)
+  k <- length(especies)
+
+  # Comparar cada especie contra el resto, entre las dos reservas
+  p_homogeneidad <- sapply(1:k, function(i) {
+    tabla_2x2 <- rbind(c(etosha[i], sum(etosha[-i])),
+                      c(mahago[i], sum(mahago[-i])))
+    esperadas_2x2 <- outer(rowSums(tabla_2x2), colSums(tabla_2x2), "*") /
+      sum(tabla_2x2)
+
+    if (min(esperadas_2x2) < minima_frec_esperada) {
+      fisher.test(tabla_2x2)[["p.value"]]
+    } else {
+      chisq.test(tabla_2x2, correct = FALSE)[["p.value"]]
+    }
+  })
+
+  resultados_reservas <- data.frame(Especie = especies,
+                                     Etosha = etosha / sum(etosha),
+                                     Mahago = mahago / sum(mahago),
+                                     Valor.p = p_homogeneidad,
+                                     P.adj_Holm = p.adjust(p_homogeneidad,
+                                                          method = "holm"))
+  rownames(resultados_reservas) <- especies
+
+  cat("Post hoc de la prueba de homogeneidad\n")
+  cat("-------------------------------------\n")
+  print(resultados_reservas, digits = 4, row.names = FALSE)
+
+  # Mostrar en porcentaje las proporciones usadas para interpretar el post hoc.
+  cat("Porcentajes por especie en cada reserva\n")
+  print(round(100 * resultados_reservas[, c("Etosha", "Mahago")], 1))
+}
+```
+
+Con $\alpha = 0{,}05$, hay evidencia de que la composición por especie
+difiere entre Etosha y Mahago
+($\chi^2 = 13.42$,
+2 grados de libertad,
+valor p = 0.001217).
+Según el post hoc con Holm:
+
+- **Elefantes.** La proporción observada es mayor en Mahago
+  (46.7 % frente a
+  13.3 % en Etosha,
+  valor p ajustado = 0.009689).
+- **Cebras.** La proporción observada es mayor en Etosha
+  (73.3 % frente a
+  26.7 % en Mahago,
+  valor p ajustado = 0.0009018).
+- **Antílopes.** La evidencia es insuficiente para establecer una
+  diferencia entre las reservas (valor p ajustado =
+  0.1967).
+
+# Pregunta 2
+"En otro planeta se realiza un estudio sobre la preferencia de hábitat de dos especies de alienígenas. Después de observar durante meses a 9 alienígenas de la especie EA14012-A, elegidos al azar en distintas regiones, y a 15 de la especie EA14013-B, todos de la única colonia de esa especie que se conoce, se ha determinado que 3 alienígenas de la primera y 11 de la segunda prefieren hábitats acuáticos, mientras los demás prefieren hábitats subterráneos. ¿Existe relación entre las especies alienígenas y elegir hábitats subterráneos o hábitats acuáticos?"
+
+## La prueba y sus condiciones
+
+Cada individuo se clasifica por especie y por hábitat preferido. Ambas
+variables son dicotómicas y los dos grupos contienen individuos
+distintos, sin emparejamiento entre especies. Como en el script 8.1,
+se construyen las dos variables categóricas y luego se cruzan con
+`xtabs()`. Las frecuencias esperadas permiten decidir si conviene usar
+el contraste exacto.
+
+```{r tabla-y-esperadas-habitats}
+# Reconstruir los registros individuales a partir de los recuentos
+n_especie_a <- 9
+n_especie_b <- 15
+acuaticos_a <- 3
+acuaticos_b <- 11
+
+Especie <- c(rep("EA14012-A", n_especie_a), rep("EA14013-B", n_especie_b))
+Habitat <- c(rep("Acuático", acuaticos_a),
+             rep("Subterráneo", n_especie_a - acuaticos_a),
+             rep("Acuático", acuaticos_b),
+             rep("Subterráneo", n_especie_b - acuaticos_b))
+Habitat <- factor(Habitat, levels = c("Acuático", "Subterráneo"))
+datos_habitats <- data.frame(Especie, Habitat)
+tabla_habitats <- xtabs(~ ., datos_habitats)
+print(tabla_habitats)
+
+# Obtener las esperadas bajo independencia como en el script 8.2
+sumas_filas <- apply(tabla_habitats, 1, sum)
+sumas_columnas <- apply(tabla_habitats, 2, sum)
+suma_total <- sum(tabla_habitats)
+esperadas_habitats <- outer(sumas_filas, sumas_columnas, "*") / suma_total
+
+cat("\nFrecuencias esperadas\n")
+cat("---------------------\n")
+print(round(esperadas_habitats, 2))
+cat("Frecuencias esperadas bajo", minima_frec_esperada, "=",
+    sum(esperadas_habitats < minima_frec_esperada), "\n")
+
+cat("Menor frecuencia esperada =", min(esperadas_habitats), "\n")
+```
+
+La menor frecuencia esperada es
+3.75, inferior a 5. Para una tabla de $2 \times 2$
+con ese recuento esperado, corresponde calcular la prueba exacta de
+Fisher. Su interpretación como inferencia depende de la independencia
+entre individuos. Los EA14012-A se eligieron al azar en distintas
+regiones. Los EA14013-B provienen todos de la misma colonia y pueden
+compartir rasgos del entorno que influyan en la preferencia. La
+consecuencia para la inferencia se explica en la pregunta incógnita.
+
+## Hipótesis y prueba en R
+
+- **$H_0$.** La especie alienígena y la preferencia por el hábitat
+  acuático o subterráneo son independientes.
+- **$H_A$.** La especie alienígena y la preferencia por el hábitat
+  acuático o subterráneo están relacionadas.
+
+```{r fisher-habitats}
+# Aplicar la prueba exacta de Fisher a la tabla de contingencia
+fisher_habitats <- fisher.test(tabla_habitats)
+
+cat("Prueba exacta de Fisher usando la tabla de contingencia\n")
+cat("-------------------------------------------------------\n")
+print(fisher_habitats)
+
+cat("Proporciones de hábitat preferido por especie\n")
+print(round(prop.table(tabla_habitats, margin = 1), 3))
+```
+
+## Procedimiento post hoc y conclusión
+
+La tabla de $2 \times 2$ plantea una sola comparación entre las
+especies, por lo que no corresponde un procedimiento post hoc.
+
+Si las observaciones fueran independientes, con $\alpha = 0{,}05$ no
+se rechazaría $H_0$ (valor p =
+0.0918, razón de odds estimada =
+0.197). Esta razón compara los
+odds de preferir el hábitat acuático de EA14012-A respecto de EA14013-B.
+El valor p se informa como resultado del cálculo bajo ese supuesto.
+La procedencia común de EA14013-B impide usarlo para concluir si hay
+asociación en las poblaciones.
+
+# Pregunta 3
+"Un grupo de científicas y científicos está llevando a cabo un experimento para evaluar el crecimiento de plantas en condiciones de tierra sintética. Inicialmente, seleccionaron aleatoriamente 25 plantas de la misma parcela de tierra y registraron su crecimiento. Luego, estas plantas fueron trasladadas a la nueva tierra sintética durante un período de tiempo determinado, y posteriormente se registró nuevamente su crecimiento. Los resultados se presentan a continuación:
+
+7 plantas mostraron un crecimiento bajo tanto en la tierra original como en la tierra sintética.
+5 plantas que mostraron un crecimiento bajo en la tierra original experimentaron un aumento en su crecimiento al ser trasladadas a la tierra sintética.
+6 plantas mantuvieron un alto nivel de crecimiento en ambas condiciones de suelo.
+7 plantas mostraron un alto nivel de crecimiento en la tierra original, pero este disminuyó al ser trasladadas a la tierra sintética.
+
+¿Existe evidencia de que usando tierra sintética haya tenido un efecto significativo en el crecimiento de las plantas?"
+
+## La prueba y sus condiciones
+
+El crecimiento se clasifica como bajo o alto en dos condiciones de
+suelo y se mide en las mismas plantas. Cada planta aporta un par de
+mediciones, por lo que corresponde la prueba de McNemar en la tabla
+de antes y después.
+
+```{r tabla-y-cambios-plantas}
+# Construir la tabla con el suelo original en las filas y el sintético en las columnas
+tabla_plantas <- as.table(rbind(c(7, 5), c(7, 6)))
+dimnames(tabla_plantas) <- list(original = c("Bajo", "Alto"),
+                               sintetica = c("Bajo", "Alto"))
+
+cat("Tabla de contingencia\n")
+cat("---------------------\n")
+print(tabla_plantas)
+
+# La aproximación se verifica con las dos celdas fuera de la diagonal
+aumento <- tabla_plantas["Bajo", "Alto"]
+disminucion <- tabla_plantas["Alto", "Bajo"]
+n_cambios <- aumento + disminucion
+cat("Plantas cuyo crecimiento cambió =", n_cambios, "\n")
+```
+
+El apareamiento surge de medir cada planta antes y después del traslado.
+Las plantas se seleccionaron al azar, cada una aporta un solo par y la
+independencia se requiere entre plantas distintas. El enunciado sitúa
+el muestreo en una sola parcela, por lo que el alcance de la comparación
+es esa parcela. Hubo 12 cambios discordantes, más de 10, como
+requiere la aproximación usada en el ejercicio.
+
+## Hipótesis y prueba en R
+
+- **$H_0$.** Pasar de crecimiento bajo a alto es tan frecuente como
+  pasar de alto a bajo al trasladar las plantas a la tierra sintética.
+- **$H_A$.** Uno de esos cambios de crecimiento es más frecuente que
+  el otro.
+
+```{r mcnemar-plantas}
+# Aplicar la prueba a la tabla, sin corrección de continuidad
+prueba_plantas <- mcnemar.test(tabla_plantas, correct = FALSE)
+
+cat("Prueba de McNemar usando la tabla de contingencia\n")
+cat("-------------------------------------------------\n")
+print(prueba_plantas)
+```
+
+## Procedimiento post hoc y conclusión
+
+McNemar compara los dos sentidos del cambio en un solo contraste.
+No corresponde un procedimiento post hoc.
+
+Con $\alpha = 0{,}05$, no se rechaza $H_0$
+($\chi^2 = 0.333$,
+1 grado de libertad,
+valor p = 0.5637).
+En la muestra, 5 plantas pasaron de crecimiento bajo a alto
+y 7 de alto a bajo. La evidencia es insuficiente para
+concluir que la proporción de plantas con crecimiento alto cambió
+tras el traslado a la tierra sintética.
+
+# Pregunta 4
+"Una agencia de marketing desea determinar si hay una diferencia significativa en la efectividad de tres estrategias publicitarias utilizadas para promocionar un nuevo producto. Para ello, se ha recopilado información de personas que fueron expuestas a las tres estrategias publicitarias, registrando si mostraron una aceptación (A) o rechazo (R) a cada una de ellas.
+¿Qué puede concluir la agencia de marketing sobre la efectividad de las estrategias publicitarias para promover el nuevo producto?
+Indicación: obtengan la muestra de 50 personas del archivo "EP04 Datos.csv", que se adjunta a esta tarea, usando la semilla 137."
+
+## La prueba y sus condiciones
+
+Cada persona responde con aceptación o rechazo bajo las tres
+estrategias. La respuesta es dicotómica, la estrategia es categórica
+con tres niveles y las mediciones están apareadas por persona. Se usa
+la prueba Q de Cochran, con cada persona como bloque.
+
+```{r muestra-y-formato-de-datos, message=FALSE}
+library(dplyr)
+library(rcompanion)
+library(RVAideMemoire)
+library(tidyr)
+
+# Leer el CSV adjunto desde la carpeta de este documento.
+datos_ep04 <- read.csv2("../Estadistica_inferencial/Pep_1/EPs_Pep1_Nico/EP04 Datos.csv")
+
+# Seleccionar personas sin reposición y codificar aceptación como 1.
+set.seed(137)
+filas_muestra <- sample(nrow(datos_ep04), size = 50)
+muestra_ep04 <- datos_ep04[filas_muestra, ]
+
+persona <- muestra_ep04$id
+estrategia_1 <- as.integer(muestra_ep04$estrategia_1 == "A")
+estrategia_2 <- as.integer(muestra_ep04$estrategia_2 == "A")
+estrategia_3 <- as.integer(muestra_ep04$estrategia_3 == "A")
+datos_anchos <- data.frame(persona, estrategia_1, estrategia_2, estrategia_3)
+
+# Llevar la matriz de datos a formato largo
+datos_largos <- datos_anchos |>
+                pivot_longer(c("estrategia_1", "estrategia_2", "estrategia_3"),
+                             names_to = "estrategia", values_to = "resultado") |>
+                mutate_at(c("persona", "estrategia"), as.factor)
+```
+
+```{r condiciones-cochran}
+# Definir la condición de tamaño y contar los bloques y las estrategias
+minimo_tamaño_muestra <- 24
+n_personas <- nrow(datos_anchos)
+k_estrategias <- ncol(datos_anchos[, -1])
+N <- n_personas * k_estrategias
+fraccion_muestreada <- n_personas / nrow(datos_ep04)
+
+cat("Personas distintas =", nlevels(datos_largos$persona), "\n")
+cat("Una respuesta registrada por persona y estrategia =",
+    all(with(datos_largos, table(persona, estrategia)) == 1) &&
+      !anyNA(datos_largos$resultado), "\n")
+cat("Mediciones =", N, "; mínimo =", minimo_tamaño_muestra, "\n")
+cat("Porcentaje de personas del archivo en la muestra =",
+    round(100 * fraccion_muestreada, 2), "\n")
+
+cat("\nRespuestas por estrategia\n")
+print(with(datos_largos, table(estrategia, resultado)))
+
+proporciones_aceptacion <- colMeans(datos_anchos[, -1])
+cat("\nProporción de aceptación por estrategia\n")
+print(proporciones_aceptacion)
+
+cat("Porcentaje de aceptación por estrategia\n")
+print(100 * proporciones_aceptacion)
+```
+
+Hay 50 bloques distintos y completos con
+3 respuestas por persona. Así,
+50 × 3 =
+150 mediciones superan el mínimo de 24
+usado para la aproximación. Para justificar la independencia entre
+personas, se seleccionaron filas al azar sin reposición, con la semilla
+del enunciado. Cada fila representa a una persona distinta y la muestra
+corresponde al 3.33 % del archivo,
+por debajo del 10 %. La dependencia entre respuestas de una misma
+persona se incorpora mediante el bloque.
+
+## Hipótesis y prueba en R
+
+- **$H_0$.** La proporción de personas que aceptan el producto es la
+  misma con las tres estrategias publicitarias.
+- **$H_A$.** La proporción de aceptación difiere para al menos una de
+  las estrategias publicitarias.
+
+```{r q-cochran}
+# Realizar la prueba Q de Cochran
+prueba_qc <- cochran.qtest(resultado ~ estrategia | persona,
+                           data = datos_largos, alpha = alfa)
+
+# Mostrar la prueba global. Las comparaciones por pares se hacen abajo con McNemar.
+prueba_qc[["p.value.multcomp"]] <- NULL
+cat("Prueba ómnibus\n")
+cat("==============\n")
+cat("Resultado de la prueba Q de Cochran\n")
+cat("-----------------------------------\n")
+print(prueba_qc)
+```
+
+## Procedimiento post hoc y conclusión
+
+El contraste global rechaza $H_0$. Para determinar entre cuáles
+estrategias difiere la proporción de aceptación se aplica McNemar sin
+corrección de continuidad a cada par y se ajustan los tres valores p
+con el método de Holm.
+
+```{r post-hoc-cochran}
+# Realizar el procedimiento post hoc si la prueba global rechaza H0
+if (prueba_qc[["p.value"]] < alfa)
+{
+  post_hoc_holm <- pairwiseMcnemar(resultado ~ estrategia | persona,
+                                  data = datos_largos,
+                                  test = "mcnemar", correct = FALSE, method = "holm")
+
+  cat("Procedimiento post hoc con ajuste de Holm\n")
+  cat("-----------------------------------------\n")
+  print(post_hoc_holm)
+
+  comparaciones <- post_hoc_holm[["Pairwise"]]
+  p_holm_estrategias <- setNames(comparaciones[["p.adjust"]],
+                                 comparaciones[["Comparison"]])
+}
+```
+
+Con $\alpha = 0{,}05$, hay evidencia de diferencias en la proporción
+de aceptación del producto entre las tres estrategias consideradas en
+conjunto ($Q = 11.45$,
+2 grados de libertad,
+valor p = 0.003256). La estrategia 1 logró
+28 % de aceptación,
+frente al 64 % de la 2 y al
+52 % de la 3.
+
+Para la agencia, el post hoc indica mayor aceptación con la estrategia
+2 que con la 1 (valor p ajustado =
+0.00438) y con la
+estrategia 3 que con la 1 (valor p ajustado =
+0.0286). La evidencia
+es insuficiente para distinguir la aceptación entre las estrategias 2
+y 3 (valor p ajustado =
+0.289).
+
+# Pregunta incógnita
+
+- **Enunciado y condición.** En la pregunta 2 falla la independencia
+  entre las observaciones de EA14013-B. Los 15 individuos comparten la
+  única colonia conocida de la especie. Un mismo entorno o la interacción
+  entre sus miembros pueden hacer que sus preferencias se parezcan.
+- **Consecuencia.** La prueba de Fisher calcula el valor p como si fueran
+  observaciones independientes. Al compartir colonia, los 15 registros
+  pueden aportar menos información de la que supone el contraste. El
+  valor p y la decisión de no rechazar $H_0$ dejan de ser una base
+  confiable para inferir si la especie y la preferencia de hábitat están
+  relacionadas.
+- **Cambio en el diseño.** Buscar colonias de EA14013-B en regiones
+  separadas y, si se encuentran, seleccionar al azar un individuo por
+  colonia independiente. Aplicar ese mismo criterio a EA14012-A evita
+  que varios registros compartan el entorno de una colonia y reduce
+  la dependencia entre observaciones. Si solo se dispone de la única
+  colonia conocida, corresponde describir sus preferencias observadas
+  y acotar el alcance del estudio a esa colonia.
